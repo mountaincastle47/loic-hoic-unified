@@ -1,4 +1,4 @@
-//! Unified LOIC + HOIC single-window interface.
+﻿//! Unified LOIC + HOIC single-window interface.
 //!
 //! One window, one target list, one engine controller. Each target row picks
 //! a method: TCP, UDP, HTTP, HTTP + Booster (the HOIC `.hoic` booster engine),
@@ -158,6 +158,30 @@ fn is_combo_id(id: i32) -> bool {
     matches!(id, ID_METHOD | ID_POWER | ID_BOOSTER)
 }
 
+fn is_check_id(id: i32) -> bool {
+    matches!(
+        id,
+        ID_WAIT | ID_RANDOM | ID_MSGRANDOM | ID_USEGET | ID_USEGZIP | ID_TLS | ID_IPV6 | ID_OL_UP
+    )
+}
+
+fn is_radio_id(id: i32) -> bool {
+    matches!(id, ID_HIVE_OFF | ID_HIVE_ON | ID_OL_ON)
+}
+
+fn check_on(app: &App, id: i32) -> bool {
+    *app.toggles.get(&id).unwrap_or(&false)
+}
+
+fn set_check_on(app: &mut App, id: i32, on: bool) {
+    app.toggles.insert(id, on);
+    if let Some(&h) = app.controls.get(&id) {
+        unsafe {
+            w::InvalidateRect(h, std::ptr::null(), 1);
+        }
+    }
+}
+
 #[derive(Clone)]
 struct TargetRow {
     /// Raw target as entered: URL, IP or hostname.
@@ -194,6 +218,7 @@ struct App {
     font_list: isize,
     font_output: isize,
     font_status: isize,
+    toggles: HashMap<i32, bool>,
     konami_unlocked: bool,
     konami_pos: usize,
     targets: Vec<TargetRow>,
@@ -388,6 +413,85 @@ fn combo_item_text(hwnd: isize, idx: isize) -> String {
             buf.as_mut_ptr() as w::LPARAM,
         );
         String::from_utf16_lossy(&buf[..len as usize])
+    }
+}
+
+fn draw_toggle(app: &App, dis: &w::DRAWITEMSTRUCT, radio: bool) {
+    let id = dis.CtlID as i32;
+    let hdc = dis.hDC;
+    let rc = dis.rcItem;
+    let checked = check_on(app, id);
+    let disabled = (dis.itemState & 0x0004) != 0 || unsafe { w::IsWindowEnabled(dis.hwndItem) } == 0;
+    let border_color = if disabled { w::rgb(70, 96, 110) } else { w::rgb(86, 150, 192) };
+    let mark_color = if disabled { w::rgb(120, 140, 150) } else { w::rgb(240, 255, 255) };
+    unsafe {
+        w::FillRect(hdc, &rc, app.bg_brush);
+        let box_sz = 13;
+        let x = rc.left + 1;
+        let y = rc.top + ((rc.bottom - rc.top) - box_sz) / 2;
+        if radio {
+            let pen = w::CreatePen(0, 1, border_color);
+            let old_pen = w::SelectObject(hdc, pen);
+            let old_brush = w::SelectObject(hdc, app.edit_brush);
+            w::Ellipse(hdc, x, y, x + box_sz + 1, y + box_sz + 1);
+            if checked {
+                w::SelectObject(hdc, w::GetStockObject(8));
+                w::SelectObject(hdc, if disabled { app.blue_brush } else { app.azure_brush });
+                w::Ellipse(hdc, x + 3, y + 3, x + box_sz - 2, y + box_sz - 2);
+            }
+            w::SelectObject(hdc, old_brush);
+            w::SelectObject(hdc, old_pen);
+            w::DeleteObject(pen);
+        } else {
+            let old_brush = w::SelectObject(hdc, app.edit_brush);
+            let old_pen = w::SelectObject(hdc, w::GetStockObject(8));
+            w::Rectangle(hdc, x, y, x + box_sz + 1, y + box_sz + 1);
+            w::SelectObject(hdc, old_pen);
+            w::SelectObject(hdc, old_brush);
+            let pen = w::CreatePen(0, 1, border_color);
+            let old_pen = w::SelectObject(hdc, pen);
+            let old_brush = w::SelectObject(hdc, w::GetStockObject(5));
+            w::Rectangle(hdc, x, y, x + box_sz + 1, y + box_sz + 1);
+            if checked {
+                let cpen = w::CreatePen(0, 2, mark_color);
+                w::SelectObject(hdc, cpen);
+                w::MoveToEx(hdc, x + 3, y + 7, std::ptr::null_mut());
+                w::LineTo(hdc, x + 6, y + 10);
+                w::LineTo(hdc, x + 11, y + 4);
+                w::SelectObject(hdc, pen);
+                w::DeleteObject(cpen);
+            }
+            w::SelectObject(hdc, old_brush);
+            w::SelectObject(hdc, old_pen);
+            w::DeleteObject(pen);
+        }
+        w::SelectObject(hdc, app.font_label);
+        w::SetBkMode(hdc, w::TRANSPARENT);
+        w::SetTextColor(
+            hdc,
+            if disabled {
+                w::rgb(150, 150, 150)
+            } else if (dis.itemState & 1) != 0 {
+                w::rgb(240, 255, 255)
+            } else {
+                w::rgb(173, 216, 230)
+            },
+        );
+        let text = w::window_text(dis.hwndItem);
+        let u: Vec<u16> = text.encode_utf16().collect();
+        let mut trc = w::RECT {
+            left: rc.left + 19,
+            top: rc.top,
+            right: rc.right - 1,
+            bottom: rc.bottom,
+        };
+        w::DrawTextW(
+            hdc,
+            u.as_ptr(),
+            u.len() as i32,
+            &mut trc,
+            w::DT_LEFT | w::DT_VCENTER | w::DT_SINGLELINE,
+        );
     }
 }
 
@@ -702,7 +806,11 @@ unsafe extern "system" fn wndproc(
             if ptr != 0 && lparam != 0 {
                 let app = &*(ptr as *const App);
                 let dis = &*(lparam as *const w::DRAWITEMSTRUCT);
-                if is_combo_id(dis.CtlID as i32) {
+                if is_check_id(dis.CtlID as i32) {
+                    draw_toggle(app, dis, false);
+                } else if is_radio_id(dis.CtlID as i32) {
+                    draw_toggle(app, dis, true);
+                } else if is_combo_id(dis.CtlID as i32) {
                     draw_combo(app, dis);
                 } else {
                     draw_button(app, dis);
@@ -800,9 +908,9 @@ fn wtf(app: &App, message: &str) {
     }
 }
 
-fn set_radio(app: &App, id: i32) {
+fn set_radio(app: &mut App, id: i32) {
     for rid in [ID_HIVE_OFF, ID_HIVE_ON, ID_OL_ON] {
-        w::set_checked(ctrl(app, rid), rid == id);
+        set_check_on(app, rid, rid == id);
     }
 }
 
@@ -885,7 +993,11 @@ const LOCK_IDS: [i32; 23] = [
 fn lock_controls(app: &App, locked: bool) {
     let enable = if locked { 0 } else { 1 };
     for id in LOCK_IDS {
-        w::EnableWindow(ctrl(app, id), enable);
+        let h = ctrl(app, id);
+        w::EnableWindow(h, enable);
+        unsafe {
+            w::InvalidateRect(h, std::ptr::null(), 1);
+        }
     }
     if !locked {
         update_controls_for_method(app, method_index(app));
@@ -936,6 +1048,16 @@ fn refresh_target_list(app: &App) {
 }
 
 fn handle_command(app: &mut App, id: i32, code: u16) {
+    if code == w::BN_CLICKED {
+        if is_check_id(id) {
+            let cur = check_on(app, id);
+            set_check_on(app, id, !cur);
+            return;
+        }
+        if is_radio_id(id) {
+            set_radio(app, id);
+        }
+    }
     match id {
         ID_METHOD => {
             if code == w::CBN_SELCHANGE {
@@ -976,7 +1098,7 @@ fn handle_command(app: &mut App, id: i32, code: u16) {
         }
         ID_HIVE_ON => {
             if code == w::BN_CLICKED {
-                if w::is_checked(ctrl(app, ID_HIVE_ON)) {
+                if check_on(app, ID_HIVE_ON) {
                     start_hive(app);
                 }
             }
@@ -984,14 +1106,14 @@ fn handle_command(app: &mut App, id: i32, code: u16) {
         ID_HIVE_OFF => {
             if code == w::BN_CLICKED {
                 stop_hive(app);
-                if !w::is_checked(ctrl(app, ID_OL_ON)) {
+                if !check_on(app, ID_OL_ON) {
                     stop_overlord(app);
                 }
             }
         }
         ID_OL_ON => {
             if code == w::BN_CLICKED {
-                if w::is_checked(ctrl(app, ID_OL_ON)) {
+                if check_on(app, ID_OL_ON) {
                     start_overlord(app);
                 }
             }
@@ -1152,13 +1274,13 @@ fn build_attack_plan(app: &App) -> Result<AttackPlan, String> {
         slsp_s.trim().parse::<usize>().unwrap_or(25)
     };
     let delay = w::trackbar_pos(ctrl(app, ID_SPEED));
-    let wait = w::is_checked(ctrl(app, ID_WAIT));
-    let random_sub = w::is_checked(ctrl(app, ID_RANDOM));
-    let random_msg = w::is_checked(ctrl(app, ID_MSGRANDOM));
-    let use_get = w::is_checked(ctrl(app, ID_USEGET));
-    let gzip = w::is_checked(ctrl(app, ID_USEGZIP));
-    let tls = w::is_checked(ctrl(app, ID_TLS));
-    let ipv6 = w::is_checked(ctrl(app, ID_IPV6));
+    let wait = check_on(app, ID_WAIT);
+    let random_sub = check_on(app, ID_RANDOM);
+    let random_msg = check_on(app, ID_MSGRANDOM);
+    let use_get = check_on(app, ID_USEGET);
+    let gzip = check_on(app, ID_USEGZIP);
+    let tls = check_on(app, ID_TLS);
+    let ipv6 = check_on(app, ID_IPV6);
     let rate_limit = w::window_text(ctrl(app, ID_RATE_LIMIT))
         .trim()
         .parse::<u32>()
@@ -1443,15 +1565,15 @@ fn reset_defaults(app: &mut App) {
     w::combo_set_selection(ctrl(app, ID_POWER), 0);
     w::combo_set_selection(ctrl(app, ID_BOOSTER), 0);
     w::set_window_text(ctrl(app, ID_THREADS), "10");
-    w::set_checked(ctrl(app, ID_WAIT), true);
-    w::set_checked(ctrl(app, ID_RANDOM), false);
-    w::set_checked(ctrl(app, ID_MSGRANDOM), false);
+    set_check_on(app, ID_WAIT, true);
+    set_check_on(app, ID_RANDOM, false);
+    set_check_on(app, ID_MSGRANDOM, false);
     w::trackbar_set_pos(ctrl(app, ID_SPEED), 0);
     w::set_window_text(ctrl(app, ID_SLSP), "25");
-    w::set_checked(ctrl(app, ID_USEGZIP), false);
-    w::set_checked(ctrl(app, ID_USEGET), false);
-    w::set_checked(ctrl(app, ID_TLS), false);
-    w::set_checked(ctrl(app, ID_IPV6), false);
+    set_check_on(app, ID_USEGZIP, false);
+    set_check_on(app, ID_USEGET, false);
+    set_check_on(app, ID_TLS, false);
+    set_check_on(app, ID_IPV6, false);
     w::set_window_text(ctrl(app, ID_RATE_LIMIT), "0");
     w::set_window_text(ctrl(app, ID_JITTER), "0");
     update_controls_for_method(app, 0);
@@ -1530,22 +1652,22 @@ fn apply_param(app: &mut App, key: &str, value: &str) -> bool {
         "wait" => {
             if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
                 let want = v.eq_ignore_ascii_case("true");
-                if w::is_checked(ctrl(app, ID_WAIT)) != want {
+                if check_on(app, ID_WAIT) != want {
                     changed = true;
                 }
-                w::set_checked(ctrl(app, ID_WAIT), want);
+                set_check_on(app, ID_WAIT, want);
             }
         }
         "random" => {
             if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false") {
                 let want = v.eq_ignore_ascii_case("true");
-                if w::is_checked(ctrl(app, ID_RANDOM)) != want
-                    || w::is_checked(ctrl(app, ID_MSGRANDOM)) != want
+                if check_on(app, ID_RANDOM) != want
+                    || check_on(app, ID_MSGRANDOM) != want
                 {
                     changed = true;
                 }
-                w::set_checked(ctrl(app, ID_RANDOM), want);
-                w::set_checked(ctrl(app, ID_MSGRANDOM), want);
+                set_check_on(app, ID_RANDOM, want);
+                set_check_on(app, ID_MSGRANDOM, want);
             }
         }
         "speed" => {
@@ -1569,17 +1691,17 @@ fn apply_param(app: &mut App, key: &str, value: &str) -> bool {
         }
         "useget" => {
             let want = v.eq_ignore_ascii_case("true");
-            if w::is_checked(ctrl(app, ID_USEGET)) != want {
+            if check_on(app, ID_USEGET) != want {
                 changed = true;
             }
-            w::set_checked(ctrl(app, ID_USEGET), want);
+            set_check_on(app, ID_USEGET, want);
         }
         "gzip" | "usegzip" => {
             let want = v.eq_ignore_ascii_case("true");
-            if w::is_checked(ctrl(app, ID_USEGZIP)) != want {
+            if check_on(app, ID_USEGZIP) != want {
                 changed = true;
             }
-            w::set_checked(ctrl(app, ID_USEGZIP), want);
+            set_check_on(app, ID_USEGZIP, want);
         }
         "sockspthread" => {
             if let Some(n) = parse_int_range(v, 1, 1000) {
@@ -1683,11 +1805,11 @@ fn apply_overlord_commands(app: &mut App, cmds: &[(String, String)]) -> bool {
                 w::set_window_text(ctrl(app, ID_THREADS), "10");
             }
             "wait" => {
-                w::set_checked(ctrl(app, ID_WAIT), true);
+                set_check_on(app, ID_WAIT, true);
             }
             "random" => {
-                w::set_checked(ctrl(app, ID_RANDOM), false);
-                w::set_checked(ctrl(app, ID_MSGRANDOM), false);
+                set_check_on(app, ID_RANDOM, false);
+                set_check_on(app, ID_MSGRANDOM, false);
             }
             "speed" => {
                 w::trackbar_set_pos(ctrl(app, ID_SPEED), 0);
@@ -1696,10 +1818,10 @@ fn apply_overlord_commands(app: &mut App, cmds: &[(String, String)]) -> bool {
                 w::set_window_text(ctrl(app, ID_SLSP), "25");
             }
             "useget" => {
-                w::set_checked(ctrl(app, ID_USEGET), false);
+                set_check_on(app, ID_USEGET, false);
             }
             "usegzip" => {
-                w::set_checked(ctrl(app, ID_USEGZIP), false);
+                set_check_on(app, ID_USEGZIP, false);
             }
             _ => {}
         }
@@ -2183,13 +2305,13 @@ fn open_ezgrab(app: &mut App) {
         w::window_text(ctrl(app, ID_PORT)),
         method,
         w::window_text(ctrl(app, ID_THREADS)),
-        w::is_checked(ctrl(app, ID_WAIT)),
-        (w::is_checked(ctrl(app, ID_RANDOM)) && matches!(method_index(app), 2 | 4 | 5))
-            || (w::is_checked(ctrl(app, ID_MSGRANDOM)) && matches!(method_index(app), 0 | 1 | 6)),
+        check_on(app, ID_WAIT),
+        (check_on(app, ID_RANDOM) && matches!(method_index(app), 2 | 4 | 5))
+            || (check_on(app, ID_MSGRANDOM) && matches!(method_index(app), 0 | 1 | 6)),
         w::trackbar_pos(ctrl(app, ID_SPEED)),
         w::window_text(ctrl(app, ID_SLSP)),
-        w::is_checked(ctrl(app, ID_USEGET)),
-        w::is_checked(ctrl(app, ID_USEGZIP)),
+        check_on(app, ID_USEGET),
+        check_on(app, ID_USEGZIP),
     );
     let overlord = format!(
         "http://hive.mind/go?@targetip={}@&@targethost={}@&@timeout={}@&@subsite={}@&@message={}@&@port={}@&@method={}@&@threads={}@&@wait={}@&@random={}@&@speed={}@&@sockspthread={}@&@useget={}@&@usegzip={}@",
@@ -2201,13 +2323,13 @@ fn open_ezgrab(app: &mut App) {
         w::window_text(ctrl(app, ID_PORT)),
         method,
         w::window_text(ctrl(app, ID_THREADS)),
-        w::is_checked(ctrl(app, ID_WAIT)),
-        (w::is_checked(ctrl(app, ID_RANDOM)) && matches!(method_index(app), 2 | 4 | 5))
-            || (w::is_checked(ctrl(app, ID_MSGRANDOM)) && matches!(method_index(app), 0 | 1 | 6)),
+        check_on(app, ID_WAIT),
+        (check_on(app, ID_RANDOM) && matches!(method_index(app), 2 | 4 | 5))
+            || (check_on(app, ID_MSGRANDOM) && matches!(method_index(app), 0 | 1 | 6)),
         w::trackbar_pos(ctrl(app, ID_SPEED)),
         w::window_text(ctrl(app, ID_SLSP)),
-        w::is_checked(ctrl(app, ID_USEGET)),
-        w::is_checked(ctrl(app, ID_USEGZIP)),
+        check_on(app, ID_USEGET),
+        check_on(app, ID_USEGZIP),
     );
     let mut rc = w::RECT { left: 0, top: 0, right: 435, bottom: 279 };
     let style = w::WS_OVERLAPPEDWINDOW & !w::WS_MAXIMIZEBOX;
@@ -2320,18 +2442,17 @@ fn build_ui(app: &mut App, inst: isize) {
     }
 
     // Top strip: HiveMind / OverLord.
-    let r_manual = b.add(
+    let _ = b.add(
         main, "BUTTON", "Manual Mode",
-        w::BS_AUTORADIOBUTTON | w::WS_TABSTOP | w::WS_GROUP, ID_HIVE_OFF, 212, 12, 104, 18, f,
+        w::BS_OWNERDRAW | w::WS_TABSTOP | w::WS_GROUP, ID_HIVE_OFF, 212, 12, 104, 18, f,
     );
-    w::set_checked(r_manual, true);
     let _ = b.add(
         main, "BUTTON", "IRC (HiveMind)",
-        w::BS_AUTORADIOBUTTON | w::WS_TABSTOP, ID_HIVE_ON, 320, 12, 124, 18, f,
+        w::BS_OWNERDRAW | w::WS_TABSTOP, ID_HIVE_ON, 320, 12, 124, 18, f,
     );
     let _ = b.add(
         main, "BUTTON", "DAMN OverLord",
-        w::BS_AUTORADIOBUTTON | w::WS_TABSTOP, ID_OL_ON, 320, 34, 124, 18, f,
+        w::BS_OWNERDRAW | w::WS_TABSTOP, ID_OL_ON, 320, 34, 124, 18, f,
     );
     let _ = b.add(main, "STATIC", "IRC server", w::SS_LEFT, 0, 502, 1, 58, 16, f);
     let _ = b.add(main, "EDIT", "", w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_HIVE_SERVER, 505, 14, 107, 22, f);
@@ -2345,10 +2466,9 @@ fn build_ui(app: &mut App, inst: isize) {
     let _ = b.add(main, "STATIC", "Interval:", w::SS_LEFT, 0, 680, 42, 45, 16, f);
     let _ = b.add(main, "EDIT", "30", w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_OL_TIME, 727, 38, 27, 22, f);
     let _ = b.add(main, "STATIC", "Disconnected.", w::SS_LEFT, ID_OL_STATUS, 760, 41, 190, 16, f);
-    let up = b.add(
-        main, "BUTTON", "Up?", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_OL_UP, 626, 39, 45, 18, f,
+    let _ = b.add(
+        main, "BUTTON", "Up?", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_OL_UP, 626, 39, 45, 18, f,
     );
-    w::set_checked(up, true);
 
     // Group 1: targets.
     let _ = b.add(gb1, "STATIC", "URL", w::SS_RIGHT, 0, 6, 20, 30, 16, f);
@@ -2413,7 +2533,7 @@ fn build_ui(app: &mut App, inst: isize) {
     let _ = b.add(gb2, "EDIT", "30", w::ES_CENTER | w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_TIMEOUT, 6, 34, 50, 22, f);
     let _ = b.add(gb2, "STATIC", "HTTP Subsite", w::SS_CENTER, 0, 62, 16, 110, 16, f);
     let _ = b.add(gb2, "EDIT", "/", w::ES_CENTER | w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_SUBSITE, 62, 34, 250, 22, f);
-    let _ = b.add(gb2, "BUTTON", "Append random chars to the URL", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_RANDOM, 326, 36, 212, 18, f);
+    let _ = b.add(gb2, "BUTTON", "Append random chars to the URL", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_RANDOM, 326, 36, 212, 18, f);
     let _ = b.add(gb2, "STATIC", "TCP / UDP message", w::SS_CENTER, 0, 548, 16, 200, 16, f);
     let _ = b.add(gb2, "EDIT", "U dun goofed", w::ES_CENTER | w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_DATA, 548, 34, 286, 22, f);
 
@@ -2421,13 +2541,12 @@ fn build_ui(app: &mut App, inst: isize) {
     let _ = b.add(gb2, "EDIT", "10", w::ES_CENTER | w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_THREADS, 6, 80, 60, 22, f);
     let _ = b.add(gb2, "STATIC", "Sockets / Thread", w::SS_CENTER, 0, 74, 62, 96, 16, f);
     let _ = b.add(gb2, "EDIT", "25", w::ES_CENTER | w::ES_AUTOHSCROLL | w::WS_TABSTOP, ID_SLSP, 80, 80, 60, 22, f);
-    let wait = b.add(gb2, "BUTTON", "Wait for reply", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_WAIT, 150, 82, 112, 18, f);
-    w::set_checked(wait, true);
-    let _ = b.add(gb2, "BUTTON", "Append random chars to the message", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_MSGRANDOM, 274, 82, 232, 18, f);
-    let _ = b.add(gb2, "BUTTON", "use GET", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_USEGET, 516, 66, 76, 18, f);
-    let _ = b.add(gb2, "BUTTON", "use gZip", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_USEGZIP, 516, 86, 76, 18, f);
-    let _ = b.add(gb2, "BUTTON", "TLS (HTTPS)", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_TLS, 598, 66, 100, 18, f);
-    let _ = b.add(gb2, "BUTTON", "IPv6", w::BS_AUTOCHECKBOX | w::WS_TABSTOP, ID_IPV6, 598, 86, 64, 18, f);
+    let _ = b.add(gb2, "BUTTON", "Wait for reply", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_WAIT, 150, 82, 112, 18, f);
+    let _ = b.add(gb2, "BUTTON", "Append random chars to the message", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_MSGRANDOM, 274, 82, 232, 18, f);
+    let _ = b.add(gb2, "BUTTON", "use GET", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_USEGET, 516, 66, 76, 18, f);
+    let _ = b.add(gb2, "BUTTON", "use gZip", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_USEGZIP, 516, 86, 76, 18, f);
+    let _ = b.add(gb2, "BUTTON", "TLS (HTTPS)", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_TLS, 598, 66, 100, 18, f);
+    let _ = b.add(gb2, "BUTTON", "IPv6", w::BS_OWNERDRAW | w::WS_TABSTOP, ID_IPV6, 598, 86, 64, 18, f);
 
     let speed = b.add(
         gb2, "msctls_trackbar32", "",
@@ -2632,9 +2751,9 @@ pub fn run(hidden: bool, hive: bool, irc_server: &str, irc_port: &str, irc_chann
 
     let konami_unlocked = konami_path().exists();
     let title_text = if konami_unlocked {
-        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.1 | *UNLEASHED*"
+        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.2 | *UNLEASHED*"
     } else {
-        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.1"
+        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.2"
     };
     let title = w::wide(title_text);
     let style = (w::WS_OVERLAPPEDWINDOW & !w::WS_MAXIMIZEBOX) | w::WS_CLIPCHILDREN;
@@ -2690,6 +2809,13 @@ pub fn run(hidden: bool, hive: bool, irc_server: &str, irc_port: &str, irc_chann
         font_list,
         font_output,
         font_status,
+        toggles: {
+            let mut m = HashMap::new();
+            m.insert(ID_HIVE_OFF, true);
+            m.insert(ID_WAIT, true);
+            m.insert(ID_OL_UP, true);
+            m
+        },
         konami_unlocked,
         konami_pos: 0,
         targets: Vec::new(),
@@ -2719,7 +2845,7 @@ pub fn run(hidden: bool, hive: bool, irc_server: &str, irc_port: &str, irc_chann
         w::set_window_text(ctrl(&app, ID_HIVE_CHANNEL), irc_channel);
     }
     if hive {
-        set_radio(&app, ID_HIVE_ON);
+        set_radio(&mut app, ID_HIVE_ON);
         start_hive(&mut app);
     }
     let window = MainWindow { hwnd, app };

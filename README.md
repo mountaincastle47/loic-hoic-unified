@@ -1,4 +1,4 @@
-# LOIC + HOIC Unified — one merged 64-bit native Windows program
+﻿# LOIC + HOIC Unified — one merged 64-bit native Windows program
 
 `loic-hoic.exe` is **one merged program** that contains both cannons in **one
 single-window interface**:
@@ -39,7 +39,7 @@ directory) so the Booster dropdown lists all four `.hoic` boosters;
 
 ```
 loic-hoic/
-├── Cargo.toml              single package `loic-hoic` v2.1.1 -> loic-hoic.exe
+├── Cargo.toml              single package `loic-hoic` v2.1.2 -> loic-hoic.exe
 ├── src/
 │   ├── main.rs             entry: merged GUI + headless LOIC/HOIC CLI
 │   ├── gui.rs              merged single-window interface (LOIC + HOIC in one)
@@ -68,7 +68,9 @@ loic-hoic.exe /hivemind <server> [port=6667] [channel=#loic]
 ```
 
 One window, client area 1068x658, dark LOIC theme, Segoe UI / Consolas
-ClearType fonts:
+ClearType fonts. Checkboxes and radio buttons are custom-drawn owner-draw
+controls so their captions use the same ClearType text rendering and theme
+colors as the rest of the UI (with visible checked/disabled states).
 
 - **Top strip** — `Manual Mode` / `IRC (HiveMind)` / `DAMN OverLord` radios,
   IRC server/port/channel fields, OverLord URL + interval + `Up?`, connection
@@ -78,9 +80,10 @@ ClearType fonts:
   (`Low`/`Medium`/`High`), `Booster` combo (discovered `.hoic` files, defaults
   to `GenericBoost.hoic`), `Add target` / `Remove` / `Clear`, and the target
   list showing `URL/target | method | power | booster | READY/ENGAGING`.
-  Selected method enables only its relevant option controls; Power and Booster
-  apply to `HTTP + Booster` rows. If no rows are added, the attack button falls
-  back to the fields as a single target.
+  Power and Booster stay enabled for every method (values apply to
+  `HTTP + Booster` rows); Method, Power and Booster dropdowns open on a click
+  on either the arrow or the field. If no rows are added, the attack button
+  falls back to the fields as a single target.
 - **2. Attack options** — Timeout, HTTP Subsite, `Append random chars to the
   URL`, TCP/UDP message, Threads, Sockets/Thread, `Wait for reply`,
   `Append random chars to the message`, `use GET`, `use gZip`, `TLS (HTTPS)`,
@@ -132,13 +135,14 @@ Both summaries are JSON and carry a `"mode"` field (`"loic"` or `"hoic"`).
 
 | Check | Result |
 |---|---|
-| `cargo build --release --target x86_64-pc-windows-msvc` | single `loic-hoic.exe` built (v2.1.1) |
+| `cargo build --release --target x86_64-pc-windows-msvc` | single `loic-hoic.exe` built (v2.1.2) |
 | Headless LOIC (auto-detect) | `{"mode":"loic","target":"127.0.0.1","port":18082,"method":"TCP","threads":2,"duration_ms":2000,"requested":3680,"downloaded":0,"failed":6,"bytes_sent":58880,"bytes_received":0}` vs loopback capture server |
 | Headless HOIC (auto-detect) | `{"mode":"hoic","targets":1,"threads":2,"power":"low","duration_ms":2000,"bytes_sent":354695}` vs loopback capture server with `GenericBoost.hoic` |
 | `--list-boosters` | lists `DutchFreedom.hoic`, `GenericBoost.hoic`, `user-agent-test.hoic`, `visa_stress.hoic` |
 | Merged GUI launch | single top-level window `LOIC_UNIFIED_WINDOW`, 50 child controls, no menu bar, no second window |
-| Dropdowns (real mouse clicks) | Method, Power and Booster combos each open by clicking either the arrow or the field, show all items, and select the clicked item; Power/Booster stay enabled for every method (applied to `HTTP + Booster` rows) |
-| Mixed-target attack | added `http://127.0.0.1:18080/` as `HTTP + Booster` + `127.0.0.1:18081` as `TCP`; fired 2.5 s → loopback HTTP server got 15,342 requests, TCP server got 12 connections carrying `HELLO_FROM_MERGED_GUI`, output `3.7265 mb`, rows `ENGAGING`, stats `requested=32 failed=11`, stop returns rows to `READY` and restores `IMMA CHARGIN MAH LAZER` |
+| Dropdowns (real mouse clicks) | Method, Power and Booster combos each open by clicking either the arrow or the field, show all items, and select the clicked item; Power/Booster stay enabled for every method |
+| Checkboxes/radios (real mouse clicks) | custom-drawn toggles render ClearType text; clicking `use GET`, `use gZip`, `Wait for reply`, `TLS`, `IPv6` toggles checked state; HTTP attack with `use GET` clicked sent `GET /gettest HTTP/1.1` (9,087 requests/1.5 s); radios switch and IRC validation fires |
+| Mixed-target attack | added `http://127.0.0.1:18080/` as `HTTP + Booster` + `127.0.0.1:18081` as `TCP`; fired → loopback HTTP server got ~15,000 requests, TCP server got 12 connections carrying `HELLO_FROM_MERGED_GUI`, output `3.57 mb`, rows `ENGAGING`, stop returns rows to `READY` and restores `IMMA CHARGIN MAH LAZER` / `STANDING BY` |
 | Merged GUI close | `WM_CLOSE` exits code 0 with all engines joined |
 | Legacy C# build | `legacy/loic/src/bin/Release/LOIC.exe` (MSBuild Release, 190,976 bytes + `IRC.dll`, `log4net.dll`, `LOIC.exe.config`) |
 
