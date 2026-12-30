@@ -1,8 +1,8 @@
 [package]
 name = "loic-hoic"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
-description = "LOIC + HOIC Unified: one 64-bit native Windows program hosting both the LOIC and HOIC 2.1.003 interfaces and engines"
+description = "LOIC + HOIC Unified: one merged 64-bit native Windows program combining the LOIC and HOIC 2.1.003 engines in a single-window interface"
 license = "MIT"
 
 [[bin]]

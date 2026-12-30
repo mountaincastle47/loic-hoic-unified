@@ -1,16 +1,18 @@
 #![windows_subsystem = "windows"]
 
-//! LOIC + HOIC Unified — one 64-bit native Windows program.
+//! LOIC + HOIC Unified - one 64-bit native Windows program.
 //!
-//! GUI mode opens a single unified shell hosting both the original LOIC
-//! WinForms-style view and the HOIC 2.1.003 view, swapped via the Mode menu
-//! (or F2). Headless mode routes LOIC-style flags to the LOIC engine and
-//! HOIC-style flags (--url / --booster / --power) to the HOIC engine.
+//! GUI mode opens one merged single-window interface: a target list where
+//! each row picks TCP, UDP, HTTP, HTTP + Booster (HOIC `.hoic` boosters),
+//! slowLOIC, ReCoil or ICMP, all fired together from one attack button.
+//! Headless mode routes LOIC-style flags to the LOIC engine and HOIC-style
+//! flags (--url / --booster / --power) to the HOIC engine.
 
+mod boosterfiles;
 mod common;
+mod gui;
 mod hoic;
 mod loic;
-mod shell;
 mod win32;
 
 use std::io::Write;
@@ -60,13 +62,13 @@ impl Default for Cli {
 fn print_usage() {
     let usage = r#"LOIC + HOIC Unified (loic-hoic) - 64-bit native Rust port
 
-One program, both cannons. The unified window starts in the LOIC view;
-the Mode menu (or F2) switches between LOIC and HOIC in the same window.
+One program, one merged window. Each target row picks its own method:
+TCP, UDP, HTTP, HTTP + Booster (the HOIC `.hoic` booster engine),
+slowLOIC, ReCoil or ICMP. All rows fire together from one attack button.
 
 GUI mode:
-  loic-hoic                              unified window (LOIC view)
-  loic-hoic --mode hoic                  unified window starting in HOIC view
-  loic-hoic /hidden [--mode hoic]        LOIC hidden start
+  loic-hoic                              merged single-window interface
+  loic-hoic /hidden                      start minimized
   loic-hoic /hivemind <server> [port=6667] [channel=#loic]
 
 Headless LOIC (--headless with LOIC flags):
@@ -373,7 +375,7 @@ fn parse_booster_arg(spec: &str) -> Option<Booster> {
             return Some(Booster::parse(&name, &text));
         }
     }
-    hoic::gui::load_booster(trimmed)
+    boosterfiles::load_booster(trimmed)
 }
 
 fn run_hoic_headless(args: &[String]) -> i32 {
@@ -492,51 +494,16 @@ fn run_hoic_headless(args: &[String]) -> i32 {
     0
 }
 
-// ---- Unified GUI shell -----------------------------------------------------
+// ---- Merged GUI ------------------------------------------------------------
 
-fn run_gui(cli: &Cli, start_hoic: bool) -> i32 {
-    let loic_win = match loic::gui::create(
+fn run_gui(cli: &Cli) -> i32 {
+    gui::run(
         cli.hidden,
         cli.hive,
         &cli.irc_server,
         &cli.irc_port,
         &cli.irc_channel,
-    ) {
-        Some(w) => w,
-        None => return 0, // EULA declined / window creation failed
-    };
-    let hoic_win = match hoic::gui::create() {
-        Some(w) => w,
-        None => return 1,
-    };
-    shell::register(loic_win.hwnd, hoic_win.hwnd, start_hoic);
-    unsafe {
-        if start_hoic {
-            win32::ShowWindow(hoic_win.hwnd, win32::SW_SHOW);
-            win32::InvalidateRect(hoic_win.hwnd, std::ptr::null(), 1);
-            win32::UpdateWindow(hoic_win.hwnd);
-            win32::SetForegroundWindow(hoic_win.hwnd);
-        } else {
-            win32::ShowWindow(
-                loic_win.hwnd,
-                if cli.hidden { win32::SW_MINIMIZE } else { win32::SW_SHOW },
-            );
-            win32::InvalidateRect(loic_win.hwnd, std::ptr::null(), 1);
-            win32::UpdateWindow(loic_win.hwnd);
-            if !cli.hidden {
-                win32::SetForegroundWindow(loic_win.hwnd);
-            }
-        }
-    }
-    let mut msg: win32::MSG = unsafe { std::mem::zeroed() };
-    while unsafe { win32::GetMessageW(&mut msg, 0, 0, 0) } > 0 {
-        unsafe {
-            win32::TranslateMessage(&msg);
-            win32::DispatchMessageW(&msg);
-        }
-    }
-    drop(hoic_win);
-    drop(loic_win);
+    );
     0
 }
 
@@ -569,7 +536,7 @@ fn main() {
         return;
     }
     if list_boosters {
-        for b in hoic::gui::discover_boosters() {
+        for b in boosterfiles::discover_boosters() {
             println!("{}", b);
         }
         return;
@@ -624,5 +591,5 @@ fn main() {
     }
 
     let cli = parse_loic_cli(&args);
-    std::process::exit(run_gui(&cli, want_hoic));
+    std::process::exit(run_gui(&cli));
 }

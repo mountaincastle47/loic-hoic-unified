@@ -561,3 +561,15 @@ unsafe extern "system" {
     pub fn CheckMenuItem(hMenu: isize, uCheck: u32, uCheckFlags: u32) -> u32;
     pub fn DrawMenuBar(hWnd: isize) -> BOOL;
 }
+// ---- Unified GUI additions ------------------------------------------------
+
+pub const CLEARTYPE_QUALITY: u32 = 6;
+pub const LBS_NOTIFY: u32 = 0x0001;
+pub const LBS_NOINTEGRALHEIGHT: u32 = 0x0100;
+pub const LB_ADDSTRING: u32 = 0x0180;
+pub const LB_DELETESTRING: u32 = 0x0182;
+pub const LB_RESETCONTENT: u32 = 0x0184;
+pub const LB_SETCURSEL: u32 = 0x0186;
+pub const LB_GETCURSEL: u32 = 0x0188;
+pub const LB_GETCOUNT: u32 = 0x018B;
+pub const CB_SETITEMHEIGHT: u32 = 0x0153;
