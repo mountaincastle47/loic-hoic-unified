@@ -1,11 +1,15 @@
-[workspace]
-resolver = "2"
-members = ["loic/rust", "hoic/rust"]
-default-members = ["loic/rust", "hoic/rust"]
-
-[workspace.package]
+[package]
+name = "loic-hoic"
+version = "2.0.0"
 edition = "2021"
+description = "LOIC + HOIC Unified: one 64-bit native Windows program hosting both the LOIC and HOIC 2.1.003 interfaces and engines"
 license = "MIT"
+
+[[bin]]
+name = "loic-hoic"
+path = "src/main.rs"
+
+[dependencies]
 
 [profile.release]
 opt-level = 3

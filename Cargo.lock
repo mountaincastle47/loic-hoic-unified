@@ -3,9 +3,5 @@
 version = 4
 
 [[package]]
-name = "hoic-rs"
-version = "2.1.3"
-
-[[package]]
-name = "loic-rs"
-version = "2.9.99"
+name = "loic-hoic"
+version = "2.0.0"

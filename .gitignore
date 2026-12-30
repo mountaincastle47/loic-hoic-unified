@@ -1,12 +1,12 @@
-# Rust workspace build output
+# Rust build output
 /target/
 **/*.rs.bk
 
 # Legacy C# intermediates (Release LOIC.exe + runtime DLLs are kept)
-loic/legacy/src/obj/
-loic/legacy/src/bin/Debug/
-loic/legacy/src/bin/Release/*.pdb
-loic/legacy/src/bin/Release/*.xml
+legacy/loic/src/obj/
+legacy/loic/src/bin/Debug/
+legacy/loic/src/bin/Release/*.pdb
+legacy/loic/src/bin/Release/*.xml
 
 # OS / editor noise
 Thumbs.db
