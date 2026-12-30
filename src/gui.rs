@@ -851,8 +851,9 @@ fn update_controls_for_method(app: &App, idx: usize) {
     set(ID_USEGET, idx == 2 || idx == 4);
     set(ID_WAIT, idx != 4 && idx != 6 && !booster);
     set(ID_SLSP, idx >= 4 && !booster);
-    set(ID_POWER, booster);
-    set(ID_BOOSTER, booster);
+    // Power and Booster stay enabled for every method so their dropdowns always
+    // respond; they are applied to rows that use HTTP + Booster.
+    let _ = booster;
 }
 
 const LOCK_IDS: [i32; 23] = [
@@ -2631,9 +2632,9 @@ pub fn run(hidden: bool, hive: bool, irc_server: &str, irc_port: &str, irc_chann
 
     let konami_unlocked = konami_path().exists();
     let title_text = if konami_unlocked {
-        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.0 | *UNLEASHED*"
+        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.1 | *UNLEASHED*"
     } else {
-        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.0"
+        "LOIC + HOIC Unified | Low & High Orbit Ion Cannon | v. 2.1.1"
     };
     let title = w::wide(title_text);
     let style = (w::WS_OVERLAPPEDWINDOW & !w::WS_MAXIMIZEBOX) | w::WS_CLIPCHILDREN;

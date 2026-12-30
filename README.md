@@ -39,7 +39,7 @@ directory) so the Booster dropdown lists all four `.hoic` boosters;
 
 ```
 loic-hoic/
-├── Cargo.toml              single package `loic-hoic` v2.1.0 -> loic-hoic.exe
+├── Cargo.toml              single package `loic-hoic` v2.1.1 -> loic-hoic.exe
 ├── src/
 │   ├── main.rs             entry: merged GUI + headless LOIC/HOIC CLI
 │   ├── gui.rs              merged single-window interface (LOIC + HOIC in one)
@@ -132,12 +132,12 @@ Both summaries are JSON and carry a `"mode"` field (`"loic"` or `"hoic"`).
 
 | Check | Result |
 |---|---|
-| `cargo build --release --target x86_64-pc-windows-msvc` | single `loic-hoic.exe` built (v2.1.0) |
+| `cargo build --release --target x86_64-pc-windows-msvc` | single `loic-hoic.exe` built (v2.1.1) |
 | Headless LOIC (auto-detect) | `{"mode":"loic","target":"127.0.0.1","port":18082,"method":"TCP","threads":2,"duration_ms":2000,"requested":3680,"downloaded":0,"failed":6,"bytes_sent":58880,"bytes_received":0}` vs loopback capture server |
 | Headless HOIC (auto-detect) | `{"mode":"hoic","targets":1,"threads":2,"power":"low","duration_ms":2000,"bytes_sent":354695}` vs loopback capture server with `GenericBoost.hoic` |
 | `--list-boosters` | lists `DutchFreedom.hoic`, `GenericBoost.hoic`, `user-agent-test.hoic`, `visa_stress.hoic` |
 | Merged GUI launch | single top-level window `LOIC_UNIFIED_WINDOW`, 50 child controls, no menu bar, no second window |
-| Method dropdown | opens on arrow click (dropped state = 1) showing all 7 methods |
+| Dropdowns (real mouse clicks) | Method, Power and Booster combos each open by clicking either the arrow or the field, show all items, and select the clicked item; Power/Booster stay enabled for every method (applied to `HTTP + Booster` rows) |
 | Mixed-target attack | added `http://127.0.0.1:18080/` as `HTTP + Booster` + `127.0.0.1:18081` as `TCP`; fired 2.5 s → loopback HTTP server got 15,342 requests, TCP server got 12 connections carrying `HELLO_FROM_MERGED_GUI`, output `3.7265 mb`, rows `ENGAGING`, stats `requested=32 failed=11`, stop returns rows to `READY` and restores `IMMA CHARGIN MAH LAZER` |
 | Merged GUI close | `WM_CLOSE` exits code 0 with all engines joined |
 | Legacy C# build | `legacy/loic/src/bin/Release/LOIC.exe` (MSBuild Release, 190,976 bytes + `IRC.dll`, `log4net.dll`, `LOIC.exe.config`) |
