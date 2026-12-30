@@ -1,0 +1,8 @@
+# Rust build output
+rust/target/
+**/*.rs.bk
+
+# OS / editor noise
+Thumbs.db
+.DS_Store
+*.swp

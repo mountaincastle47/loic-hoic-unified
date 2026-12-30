@@ -1,0 +1,10 @@
+[package]
+name = "loic-rs"
+version = "2.9.99"
+edition = "2021"
+description = "Low Orbit Ion Cannon - unified 64-bit native Rust port"
+license = "MIT"
+
+[[bin]]
+name = "loic-rs"
+path = "src/main.rs"

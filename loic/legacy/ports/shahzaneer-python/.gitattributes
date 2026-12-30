@@ -1,0 +1,9 @@
+* text=auto
+
+*.py eol=lf
+*.sh eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
